@@ -37,7 +37,7 @@ while ($p = $participants->fetch_assoc()) {
 // Récupérer le nom du responsable
 $responsable_nom = getParametre('responsable_nom') ?: 'Dr. Jean Kouadio';
 
-// HTML du PDF
+// HTML du PDF avec logo centré en haut
 $html = '
 <!DOCTYPE html>
 <html>
@@ -46,52 +46,53 @@ $html = '
     <title>Fiche de présence</title>
     <style>
         @page { margin: 20mm 15mm; }
-        body { font-family: "Times New Roman", serif; margin:0; padding:0; }
+        body {
+            font-family: "Times New Roman", serif;
+            margin: 0;
+            padding: 0;
+        }
         .page {
             border: 2px solid #2c3e50;
             padding: 20px 25px;
             box-sizing: border-box;
             min-height: 220mm;
             position: relative;
+            text-align: center;
         }
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 15px;
-            border-bottom: 2px solid #2c3e50;
-            padding-bottom: 10px;
+        .logo-container {
+            text-align: center;
+            margin-bottom: 10px;
         }
-        .logo { max-height: 55px; }
+        .logo {
+            max-height: 70px;
+        }
         .titre {
-            font-size: 24px;
+            font-size: 26px;
             font-weight: bold;
             color: #2c3e50;
-            text-align: center;
             margin: 0;
+            letter-spacing: 1px;
         }
         .sous-titre {
-            text-align: center;
             font-size: 16px;
             color: #555;
-            margin-top: -5px;
+            margin-top: -4px;
             margin-bottom: 20px;
         }
         .info-date {
-            text-align: center;
             font-size: 14px;
-            margin-bottom: 15px;
+            margin-bottom: 20px;
         }
         table {
             width: 100%;
             border-collapse: collapse;
             margin-top: 15px;
             font-size: 14px;
+            text-align: left;
         }
         th, td {
             border: 1px solid #333;
             padding: 8px 10px;
-            text-align: left;
         }
         th {
             background-color: #2c3e50;
@@ -100,10 +101,10 @@ $html = '
         }
         .footer {
             margin-top: 25px;
-            text-align: right;
             font-size: 14px;
             border-top: 1px solid #ddd;
             padding-top: 10px;
+            text-align: right;
         }
         .signature {
             margin-top: 30px;
@@ -127,21 +128,25 @@ $html = '
 </head>
 <body>
 <div class="page">
-    <div class="header">
+    <!-- Logo centré en haut -->
+    <div class="logo-container">
         <img src="'.SITE_URL.'assets/images/logo.png" class="logo" alt="Logo">
-        <div>
-            <div class="titre">Youth Leadership</div>
-            <div style="font-size: 14px; text-align: center; color: #555;">on Innovation</div>
-        </div>
     </div>
 
-    <div class="sous-titre">FICHE DE PRÉSENCE</div>
+    <!-- Titre -->
+    <div class="titre">Youth Leadership</div>
+    <div class="sous-titre">on Innovation</div>
+
+    <!-- Sous-titre de la fiche -->
+    <div style="font-size: 18px; font-weight: bold; color: #2c3e50; margin: 10px 0;">FICHE DE PRÉSENCE</div>
+
     <div class="info-date">Date : <strong>'.date('d/m/Y', strtotime($date)).'</strong></div>
 
+    <!-- Tableau -->
     <table>
         <thead>
             <tr>
-                <th style="width:50px;">N°</th>
+                <th style="width:50px; text-align:center;">N°</th>
                 <th>Nom</th>
                 <th>Prénom</th>
                 <th>Email</th>
@@ -165,13 +170,15 @@ $html .= '
         </tbody>
     </table>
 
+    <!-- Signature -->
     <div class="signature">
         <div class="ligne"></div>
         <span class="responsable">Le Responsable</span><br>
+        <span style="font-size:14px;">____________________</span>
     </div>
 
     <div class="footer">
-        Certificat valide - Toute reproduction est interdite
+        Fiche de présence valide
     </div>
     <div class="numero-page">Page 1/1</div>
 </div>

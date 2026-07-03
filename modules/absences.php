@@ -107,6 +107,7 @@ if (!empty($filtre_mois)) {
 
 $where_clause = !empty($where) ? "WHERE " . implode(" AND ", $where) : "";
 
+// Liste des absences
 $query = "
     SELECT a.*, p.nom, p.prenom, p.email, p.photo
     FROM absences a 
@@ -114,7 +115,6 @@ $query = "
     $where_clause 
     ORDER BY a.date_absence DESC, a.heure DESC
 ";
-
 $stmt = $mysqli->prepare($query);
 if (!empty($params)) {
     $stmt->bind_param($types, ...$params);
@@ -122,7 +122,10 @@ if (!empty($params)) {
 $stmt->execute();
 $absences = $stmt->get_result();
 
-// Statistiques avec les filtres
+// =============================================
+// STATISTIQUES CORRIGÉES
+// =============================================
+// 1. Total et absents (lignes)
 $stats_query = "
     SELECT 
         COUNT(*) as total,
@@ -139,7 +142,36 @@ $stats = $stmt_stats->get_result()->fetch_assoc();
 $stats['total'] = $stats['total'] ?? 0;
 $stats['absents'] = $stats['absents'] ?? 0;
 
-// Statistiques par participant pour le taux d'absence
+// 2. Absents distincts (participants uniques)
+$where_absents = $where_clause;
+if (!empty($where_clause)) {
+    $where_absents .= " AND statut = 'absent'";
+} else {
+    $where_absents = "WHERE statut = 'absent'";
+}
+$absents_distinct_query = "
+    SELECT COUNT(DISTINCT participant_id) as absents_distinct
+    FROM absences a
+    $where_absents
+";
+$stmt_abs_distinct = $mysqli->prepare($absents_distinct_query);
+if (!empty($params)) {
+    $stmt_abs_distinct->bind_param($types, ...$params);
+}
+$stmt_abs_distinct->execute();
+$absents_distinct = $stmt_abs_distinct->get_result()->fetch_assoc()['absents_distinct'] ?? 0;
+
+// 3. Total participants actifs (filtré par participant)
+$total_participants_query = "SELECT COUNT(*) as total_participants FROM participants WHERE statut = 'actif'";
+if ($filtre_participant > 0) {
+    $total_participants_query .= " AND id = $filtre_participant";
+}
+$total_participants = $mysqli->query($total_participants_query)->fetch_assoc()['total_participants'] ?? 0;
+
+// 4. Présents
+$present_count = max(0, $total_participants - $absents_distinct);
+
+// Statistiques par participant (taux d'absence)
 $participant_stats = [];
 $stats_query_all = $mysqli->query("
     SELECT 
@@ -178,28 +210,10 @@ $message_type = $flash['type'] ?? '';
             border-left: 5px solid #3498db;
             height: 100%;
         }
-        .stat-card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 8px 30px rgba(0,0,0,0.1);
-        }
-        .stat-card .stat-icon {
-            font-size: 2.5rem;
-            margin-right: 18px;
-            opacity: 0.8;
-            flex-shrink: 0;
-        }
-        .stat-card .stat-info h3 {
-            margin: 0;
-            font-weight: 700;
-            font-size: 2rem;
-            line-height: 1.2;
-        }
-        .stat-card .stat-info span {
-            font-size: 0.9rem;
-            color: #6c757d;
-            font-weight: 500;
-            letter-spacing: 0.3px;
-        }
+        .stat-card:hover { transform: translateY(-4px); box-shadow: 0 8px 30px rgba(0,0,0,0.1); }
+        .stat-card .stat-icon { font-size: 2.5rem; margin-right: 18px; opacity: 0.8; flex-shrink: 0; }
+        .stat-card .stat-info h3 { margin: 0; font-weight: 700; font-size: 2rem; line-height: 1.2; }
+        .stat-card .stat-info span { font-size: 0.9rem; color: #6c757d; font-weight: 500; letter-spacing: 0.3px; }
         .stat-card.bg-total { border-left-color: #3498db; }
         .stat-card.bg-total .stat-icon { color: #3498db; }
         .stat-card.bg-total .stat-info h3 { color: #2c3e50; }
@@ -211,60 +225,24 @@ $message_type = $flash['type'] ?? '';
         .stat-card.bg-present .stat-info h3 { color: #27ae60; }
 
         .actions-cell { white-space: nowrap; min-width: 100px; }
-        .participant-photo-small {
-            width: 32px; height: 32px; object-fit: cover; border-radius: 50%;
-            border: 2px solid #f0f0f0;
-        }
-        .date-link {
-            text-decoration: none;
-            color: #2c3e50;
-            font-weight: 500;
-        }
-        .date-link:hover {
-            color: #3498db;
-            text-decoration: underline;
-        }
-        .btn-filter {
-            background: #3498db;
-            border: none;
-            color: white;
-            padding: 8px 20px;
-            border-radius: 30px;
-            font-weight: 600;
-            transition: 0.3s;
-        }
-        .btn-filter:hover {
-            background: #2980b9;
-            transform: scale(1.02);
-        }
-        .btn-fiche {
-            background: #27ae60;
-            border: none;
-            color: white;
-            padding: 8px 20px;
-            border-radius: 30px;
-            font-weight: 600;
-            transition: 0.3s;
-        }
-        .btn-fiche:hover {
-            background: #1e8449;
-            transform: scale(1.02);
-            color: white;
-        }
+        .participant-photo-small { width: 32px; height: 32px; object-fit: cover; border-radius: 50%; border: 2px solid #f0f0f0; }
+        .date-link { text-decoration: none; color: #2c3e50; font-weight: 500; }
+        .date-link:hover { color: #3498db; text-decoration: underline; }
+        .btn-filter { background: #3498db; border: none; color: white; padding: 8px 20px; border-radius: 30px; font-weight: 600; transition: 0.3s; }
+        .btn-filter:hover { background: #2980b9; transform: scale(1.02); }
+        .btn-fiche { background: #27ae60; border: none; color: white; padding: 8px 20px; border-radius: 30px; font-weight: 600; transition: 0.3s; }
+        .btn-fiche:hover { background: #1e8449; transform: scale(1.02); color: white; }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </head>
 <body>
     <?php include '../includes/sidebar.php'; ?>
-
     <div class="main-content">
         <?php include '../includes/navbar.php'; ?>
-
         <div class="container-fluid p-4">
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <h2><i class="bi bi-calendar-x-fill me-2"></i>Gestion des absences</h2>
                 <div>
-                    <!-- Bouton Fiche de présence (nouveau) -->
                     <a href="fiche_presence.php?date=<?php echo $filtre_date ?: date('Y-m-d'); ?>" class="btn btn-fiche me-2">
                         <i class="bi bi-file-pdf me-2"></i>Fiche de présence
                     </a>
@@ -275,10 +253,7 @@ $message_type = $flash['type'] ?? '';
             </div>
 
             <?php if ($message): ?>
-                <div class="alert alert-<?php echo $message_type; ?> alert-dismissible fade show">
-                    <?php echo $message; ?>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
+                <div class="alert alert-<?php echo $message_type; ?> alert-dismissible fade show"><?php echo $message; ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
             <?php endif; ?>
 
             <!-- Statistiques -->
@@ -296,8 +271,8 @@ $message_type = $flash['type'] ?? '';
                     <div class="stat-card bg-absent">
                         <div class="stat-icon"><i class="bi bi-person-x"></i></div>
                         <div class="stat-info">
-                            <h3><?php echo $stats['absents']; ?></h3>
-                            <span>Absents</span>
+                            <h3><?php echo $absents_distinct; ?></h3>
+                            <span>Absents distincts</span>
                         </div>
                     </div>
                 </div>
@@ -305,7 +280,7 @@ $message_type = $flash['type'] ?? '';
                     <div class="stat-card bg-present">
                         <div class="stat-icon"><i class="bi bi-person-check"></i></div>
                         <div class="stat-info">
-                            <h3><?php echo $stats['total'] - $stats['absents']; ?></h3>
+                            <h3><?php echo $present_count; ?></h3>
                             <span>Présents</span>
                         </div>
                     </div>
@@ -323,7 +298,7 @@ $message_type = $flash['type'] ?? '';
                                 <?php
                                 $participants_list->data_seek(0);
                                 while ($p = $participants_list->fetch_assoc()):
-                                    ?>
+                                ?>
                                     <option value="<?php echo $p['id']; ?>" <?php echo $filtre_participant == $p['id'] ? 'selected' : ''; ?>>
                                         <?php echo htmlspecialchars($p['prenom'] . ' ' . $p['nom']); ?>
                                     </option>
@@ -339,30 +314,19 @@ $message_type = $flash['type'] ?? '';
                             <input type="month" class="form-control" name="mois" value="<?php echo $filtre_mois; ?>">
                         </div>
                         <div class="col-md-2">
-                            <button type="submit" class="btn btn-filter w-100">
-                                <i class="bi bi-funnel me-1"></i> Filtrer
-                            </button>
+                            <button type="submit" class="btn btn-filter w-100"><i class="bi bi-funnel me-1"></i> Filtrer</button>
                         </div>
                     </form>
                 </div>
             </div>
 
-            <!-- Liste des absences -->
+            <!-- Liste -->
             <div class="card">
                 <div class="card-body p-0">
                     <div class="table-responsive">
                         <table class="table table-hover mb-0">
                             <thead>
-                                <tr>
-                                    <th>Photo</th>
-                                    <th>Participant</th>
-                                    <th>Date</th>
-                                    <th>Heure</th>
-                                    <th>Motif</th>
-                                    <th>Observation</th>
-                                    <th>Taux absence</th>
-                                    <th>Actions</th>
-                                </tr>
+                                <tr><th>Photo</th><th>Participant</th><th>Date</th><th>Heure</th><th>Motif</th><th>Observation</th><th>Taux absence</th><th>Actions</th></tr>
                             </thead>
                             <tbody>
                                 <?php if ($absences->num_rows > 0): ?>
@@ -380,19 +344,11 @@ $message_type = $flash['type'] ?? '';
                                         <tr>
                                             <td><img src="../uploads/<?php echo htmlspecialchars($display_photo); ?>" alt="Photo" class="participant-photo-small"></td>
                                             <td><?php echo htmlspecialchars($a['prenom'] . ' ' . $a['nom']); ?></td>
-                                            <td>
-                                                <a href="?date=<?php echo $a['date_absence']; ?>" class="date-link">
-                                                    <?php echo date('d/m/Y', strtotime($a['date_absence'])); ?>
-                                                </a>
-                                            </td>
+                                            <td><a href="?date=<?php echo $a['date_absence']; ?>" class="date-link"><?php echo date('d/m/Y', strtotime($a['date_absence'])); ?></a></td>
                                             <td><?php echo $a['heure'] ? date('H:i', strtotime($a['heure'])) : '-'; ?></td>
                                             <td><?php echo htmlspecialchars($a['motif']); ?></td>
                                             <td><?php echo htmlspecialchars($a['observation']); ?></td>
-                                            <td>
-                                                <span class="badge <?php echo $taux_abs >= 70 ? 'bg-danger' : ($taux_abs >= 50 ? 'bg-warning' : 'bg-success'); ?>">
-                                                    <?php echo $taux_abs; ?>%
-                                                </span>
-                                            </td>
+                                            <td><span class="badge <?php echo $taux_abs >= 70 ? 'bg-danger' : ($taux_abs >= 50 ? 'bg-warning' : 'bg-success'); ?>"><?php echo $taux_abs; ?>%</span></td>
                                             <td class="actions-cell">
                                                 <button class="btn btn-sm btn-warning btn-edit" data-id="<?php echo $a['id']; ?>"><i class="bi bi-pencil"></i></button>
                                                 <button class="btn btn-sm btn-danger btn-delete" data-id="<?php echo $a['id']; ?>"><i class="bi bi-trash"></i></button>
@@ -400,12 +356,7 @@ $message_type = $flash['type'] ?? '';
                                         </tr>
                                     <?php endwhile; ?>
                                 <?php else: ?>
-                                    <tr>
-                                        <td colspan="8" class="text-center text-muted py-4">
-                                            <i class="bi bi-calendar-x display-4 d-block mb-2"></i>
-                                            Aucune absence correspondant aux filtres.
-                                        </td>
-                                    </tr>
+                                    <tr><td colspan="8" class="text-center text-muted py-4"><i class="bi bi-calendar-x display-4 d-block mb-2"></i>Aucune absence correspondant aux filtres.</td></tr>
                                 <?php endif; ?>
                             </tbody>
                         </table>
@@ -415,7 +366,7 @@ $message_type = $flash['type'] ?? '';
         </div>
     </div>
 
-    <!-- Modal Ajouter / Modifier -->
+    <!-- Modal -->
     <div class="modal fade" id="absenceModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content">
@@ -427,36 +378,12 @@ $message_type = $flash['type'] ?? '';
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                     </div>
                     <div class="modal-body">
-                        <div class="mb-3">
-                            <label class="form-label">Participant *</label>
-                            <select class="form-select" name="participant_id" id="participant_id" required>
-                                <option value="">Sélectionnez un participant</option>
-                                <?php
-                                $participants_list->data_seek(0);
-                                while ($p = $participants_list->fetch_assoc()): ?>
-                                    <option value="<?php echo $p['id']; ?>">
-                                        <?php echo htmlspecialchars($p['prenom'] . ' ' . $p['nom']); ?>
-                                    </option>
-                                <?php endwhile; ?>
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Date</label>
-                            <input type="date" class="form-control" name="date_absence" id="date_absence" value="<?php echo date('Y-m-d'); ?>">
-                            <small class="text-muted">Par défaut la date du jour.</small>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Heure</label>
-                            <input type="time" class="form-control" name="heure" id="heure">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Motif</label>
-                            <input type="text" class="form-control" name="motif" id="motif">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Observation</label>
-                            <textarea class="form-control" name="observation" id="observation" rows="2"></textarea>
-                        </div>
+                        <div class="mb-3"><label class="form-label">Participant *</label><select class="form-select" name="participant_id" id="participant_id" required><option value="">Sélectionnez</option>
+                        <?php $participants_list->data_seek(0); while ($p = $participants_list->fetch_assoc()): ?><option value="<?php echo $p['id']; ?>"><?php echo htmlspecialchars($p['prenom'] . ' ' . $p['nom']); ?></option><?php endwhile; ?></select></div>
+                        <div class="mb-3"><label class="form-label">Date</label><input type="date" class="form-control" name="date_absence" id="date_absence" value="<?php echo date('Y-m-d'); ?>"><small class="text-muted">Par défaut la date du jour.</small></div>
+                        <div class="mb-3"><label class="form-label">Heure</label><input type="time" class="form-control" name="heure" id="heure"></div>
+                        <div class="mb-3"><label class="form-label">Motif</label><input type="text" class="form-control" name="motif" id="motif"></div>
+                        <div class="mb-3"><label class="form-label">Observation</label><textarea class="form-control" name="observation" id="observation" rows="2"></textarea></div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
@@ -468,7 +395,6 @@ $message_type = $flash['type'] ?? '';
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="../assets/js/script.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const modal = new bootstrap.Modal(document.getElementById('absenceModal'));
@@ -477,17 +403,11 @@ $message_type = $flash['type'] ?? '';
             const formAction = document.getElementById('formAction');
             const formId = document.getElementById('formId');
             const saveBtn = document.getElementById('saveBtn');
-
             document.getElementById('btnAddAbsence').addEventListener('click', function() {
-                form.reset();
-                formAction.value = 'add';
-                formId.value = '';
-                modalTitle.textContent = 'Enregistrer une absence';
-                saveBtn.textContent = 'Enregistrer';
+                form.reset(); formAction.value = 'add'; formId.value = ''; modalTitle.textContent = 'Enregistrer une absence'; saveBtn.textContent = 'Enregistrer';
                 document.getElementById('date_absence').value = '<?php echo date('Y-m-d'); ?>';
                 modal.show();
             });
-
             document.querySelectorAll('.btn-edit').forEach(btn => {
                 btn.addEventListener('click', function() {
                     const id = this.dataset.id;
@@ -496,61 +416,35 @@ $message_type = $flash['type'] ?? '';
                         .then(data => {
                             if (data.success) {
                                 const a = data.absence;
-                                formAction.value = 'edit';
-                                formId.value = a.id;
-                                modalTitle.textContent = 'Modifier l\'absence';
-                                saveBtn.textContent = 'Modifier';
+                                formAction.value = 'edit'; formId.value = a.id; modalTitle.textContent = 'Modifier l\'absence'; saveBtn.textContent = 'Modifier';
                                 document.getElementById('participant_id').value = a.participant_id;
                                 document.getElementById('date_absence').value = a.date_absence;
                                 document.getElementById('heure').value = a.heure ? a.heure.substr(0,5) : '';
                                 document.getElementById('motif').value = a.motif;
                                 document.getElementById('observation').value = a.observation;
                                 modal.show();
-                            } else {
-                                Swal.fire('Erreur', data.message, 'error');
-                            }
+                            } else { Swal.fire('Erreur', data.message, 'error'); }
                         })
-                        .catch(() => {
-                            Swal.fire('Erreur', 'Impossible de charger les données.', 'error');
-                        });
+                        .catch(() => { Swal.fire('Erreur', 'Impossible de charger les données.', 'error'); });
                 });
             });
-
             document.querySelectorAll('.btn-delete').forEach(btn => {
                 btn.addEventListener('click', function() {
                     const id = this.dataset.id;
-                    Swal.fire({
-                        title: 'Êtes-vous sûr ?',
-                        text: "Vous allez supprimer cette absence.",
-                        icon: 'warning',
-                        showCancelButton: true,
-                        confirmButtonColor: '#d33',
-                        cancelButtonColor: '#3085d6',
-                        confirmButtonText: 'Oui, supprimer !',
-                        cancelButtonText: 'Annuler'
-                    }).then((result) => {
-                        if (result.isConfirmed) {
-                            const form = document.createElement('form');
-                            form.method = 'POST';
-                            form.innerHTML = `
-                                <input type="hidden" name="action" value="delete">
-                                <input type="hidden" name="id" value="${id}">
-                            `;
-                            document.body.appendChild(form);
-                            form.submit();
-                        }
-                    });
+                    Swal.fire({ title: 'Êtes-vous sûr ?', text: "Vous allez supprimer cette absence.", icon: 'warning', showCancelButton: true, confirmButtonColor: '#d33', cancelButtonColor: '#3085d6', confirmButtonText: 'Oui, supprimer !', cancelButtonText: 'Annuler' })
+                        .then((result) => {
+                            if (result.isConfirmed) {
+                                const form = document.createElement('form');
+                                form.method = 'POST';
+                                form.innerHTML = `<input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="${id}">`;
+                                document.body.appendChild(form);
+                                form.submit();
+                            }
+                        });
                 });
             });
-
             <?php if ($message && $message_type): ?>
-                Swal.fire({
-                    icon: '<?php echo $message_type === 'success' ? 'success' : 'error'; ?>',
-                    title: '<?php echo $message_type === 'success' ? 'Succès' : 'Erreur'; ?>',
-                    text: '<?php echo addslashes($message); ?>',
-                    timer: 5000,
-                    showConfirmButton: true
-                });
+                Swal.fire({ icon: '<?php echo $message_type === 'success' ? 'success' : 'error'; ?>', title: '<?php echo $message_type === 'success' ? 'Succès' : 'Erreur'; ?>', text: '<?php echo addslashes($message); ?>', timer: 5000, showConfirmButton: true });
             <?php endif; ?>
         });
     </script>

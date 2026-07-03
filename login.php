@@ -337,7 +337,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['register'])) {
                             <label class="form-label">Mot de passe</label>
                             <div class="input-group">
                                 <span class="input-group-text"><i class="bi bi-lock"></i></span>
-                                <input type="password" class="form-control" name="password" placeholder="≥ 6 caractères" required minlength="6">
+                                <input type="password" class="form-control" name="password" placeholder="6 caractères minimum" required minlength="6">
                                 <button type="button" class="password-toggle" onclick="togglePassword(this)"><i class="bi bi-eye"></i></button>
                             </div>
                         </div>
